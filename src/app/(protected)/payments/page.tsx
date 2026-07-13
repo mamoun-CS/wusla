@@ -1,9 +1,11 @@
 "use client";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { PageHeader, Empty, date, money } from "@/components/ui";
-type S = { id: string; name: string; monthlyFee: number };
+
+type S = { id: string; name: string; phone: string; plan: string; monthlyFee: number };
 type P = {
   id: string;
   amount: number;
@@ -11,23 +13,140 @@ type P = {
   subscriber: S;
   invoice?: { id: string; number: string };
 };
-export default function PaymentsPage(){return <Suspense fallback={<div className="screen-inline">جارٍ التحميل...</div>}><Payments/></Suspense>}
-function Payments() {
-  const query = useSearchParams(),
-    [subs, setSubs] = useState<S[]>([]),
-    [rows, setRows] = useState<P[]>([]),
-    [msg, setMsg] = useState("");
-  const load = () =>
-    Promise.all([
-      fetch("/api/subscribers").then((r) => r.json()),
-      fetch("/api/payments").then((r) => r.json()),
-    ]).then(([s, p]) => {
-      setSubs(s);
-      setRows(p);
-    });
+type Result = {
+  items: P[];
+  total: number;
+  page: number;
+  pageSize: number;
+  pages: number;
+};
+
+export default function PaymentsPage() {
+  return (
+    <Suspense fallback={<div className="screen-inline">جارٍ التحميل...</div>}>
+      <Payments />
+    </Suspense>
+  );
+}
+
+function SubscriberSelect({ subs, defaultId }: { subs: S[]; defaultId?: string }) {
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+  const [selected, setSelected] = useState<S | null>(null);
+  const interacted = useRef(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  const defaultSub = defaultId ? subs.find((s) => s.id === defaultId) : null;
+
   useEffect(() => {
-    load();
+    if (defaultSub && !interacted.current) {
+      setSelected(defaultSub);
+    }
+  }, [defaultSub]);
+
+  const filtered = subs.filter((s) =>
+    s.name.includes(query) || s.phone.includes(query)
+  );
+
+  useEffect(() => {
+    function handleClick(e: MouseEvent) {
+      if (ref.current && !ref.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClick);
+    return () => document.removeEventListener("mousedown", handleClick);
   }, []);
+
+  function select(s: S) {
+    interacted.current = true;
+    setSelected(s);
+    setQuery("");
+    setOpen(false);
+  }
+
+  return (
+    <div className="sub-select" ref={ref}>
+      <label>المشترك</label>
+      <div className="sub-select-wrap">
+        <input
+          value={selected ? selected.name : query}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setSelected(null);
+            setOpen(true);
+          }}
+          onFocus={() => setOpen(true)}
+          placeholder="ابحث بالاسم أو الهاتف..."
+          required
+        />
+        <input type="hidden" name="subscriberId" value={selected ? selected.id : ""} />
+        {selected && (
+          <div className="sub-selected">
+            <span>{selected.name}</span>
+            <small>{selected.phone} · {selected.plan} · {money(selected.monthlyFee)}</small>
+          </div>
+        )}
+        {open && filtered.length > 0 && (
+          <div className="sub-dropdown">
+            {filtered.map((x) => (
+              <button type="button" key={x.id} onMouseDown={() => select(x)}>
+                <div className="sub-opt-name">{x.name}</div>
+                <div className="sub-opt-meta">
+                  <span>{x.phone}</span>
+                  <span>{x.plan}</span>
+                  <bdi dir="ltr">{money(x.monthlyFee)}</bdi>
+                </div>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Payments() {
+  const query = useSearchParams();
+  const defaultSubscriberId = query.get("subscriber") || undefined;
+  const [subs, setSubs] = useState<S[]>([]);
+  const [q, setQ] = useState(query.get("subscriber") || "");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+  const [data, setData] = useState<Result>({
+    items: [],
+    total: 0,
+    page: 1,
+    pageSize: 20,
+    pages: 1,
+  });
+  const [loading, setLoading] = useState(true);
+  const [msg, setMsg] = useState("");
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setLoading(true);
+      const p = new URLSearchParams({
+        subscriber: q,
+        page: String(page),
+        pageSize: String(pageSize),
+      });
+      fetch(`/api/payments?${p}`)
+        .then((r) => (r.ok ? r.json() : Promise.reject()))
+        .then(setData)
+        .catch(() => {})
+        .finally(() => setLoading(false));
+    }, 300);
+    return () => clearTimeout(t);
+  }, [q, page, pageSize]);
+
+  useEffect(() => {
+    fetch("/api/subscribers")
+      .then((r) => r.json())
+      .then(setSubs)
+      .catch(() => {});
+  }, []);
+
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setMsg("");
@@ -39,29 +158,24 @@ function Payments() {
     });
     const b = await r.json();
     setMsg(r.ok ? "تم تسجيل الدفعة وإنشاء الفاتورة وتجديد الاشتراك" : b.error);
-    if (r.ok) load();
+    if (r.ok) {
+      setPage(1);
+      setQ("");
+    }
   }
+
+  function changeFilter(fn: () => void) {
+    fn();
+    setPage(1);
+  }
+
   return (
     <>
       <PageHeader title="الدفعات" description="تسجيل التحصيلات وتجديد الخدمة" />
       <div className="page-body split">
         <form className="form-panel compact" onSubmit={submit}>
           <h2>دفعة جديدة</h2>
-          <label>
-            المشترك
-            <select
-              name="subscriberId"
-              defaultValue={query.get("subscriber") || ""}
-              required
-            >
-              <option value="">اختر المشترك</option>
-              {subs.map((x) => (
-                <option value={x.id} key={x.id}>
-                  {x.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <SubscriberSelect subs={subs} defaultId={defaultSubscriberId} />
           <label>
             المبلغ
             <input
@@ -85,8 +199,31 @@ function Payments() {
         </form>
         <section className="data-panel">
           <h2>سجل الدفعات</h2>
-          {rows.length === 0 ? (
-            <Empty />
+          <div className="toolbar">
+            <label>
+              بحث عن مشترك
+              <input
+                value={q}
+                onChange={(e) => changeFilter(() => setQ(e.target.value))}
+                placeholder="اسم المشترك..."
+              />
+            </label>
+            <label>
+              في الصفحة
+              <select
+                value={pageSize}
+                onChange={(e) =>
+                  changeFilter(() => setPageSize(Number(e.target.value)))
+                }
+              >
+                <option>20</option>
+                <option>50</option>
+                <option>100</option>
+              </select>
+            </label>
+          </div>
+          {data.items.length === 0 && !loading ? (
+            <Empty title="لا توجد دفعات مطابقة" text="جرّب تغيير البحث." />
           ) : (
             <table>
               <thead>
@@ -98,7 +235,7 @@ function Payments() {
                 </tr>
               </thead>
               <tbody>
-                {rows.map((x) => (
+                {data.items.map((x) => (
                   <tr key={x.id}>
                     <td>{x.subscriber.name}</td>
                     <td>{date(x.paidAt)}</td>
@@ -117,6 +254,37 @@ function Payments() {
               </tbody>
             </table>
           )}
+          {loading && (
+            <div className="screen-inline">
+              <span className="spinner" />
+              جارٍ تحديث القائمة...
+            </div>
+          )}
+          <footer className="pagination">
+            <span>
+              عرض {(data.page - 1) * data.pageSize + Math.min(1, data.total)}–
+              {Math.min(data.page * data.pageSize, data.total)} من {data.total}
+            </span>
+            <div>
+              <button
+                disabled={page <= 1}
+                onClick={() => setPage((p) => p - 1)}
+              >
+                <ChevronRight />
+                السابق
+              </button>
+              <b>
+                صفحة {data.page} من {data.pages}
+              </b>
+              <button
+                disabled={page >= data.pages}
+                onClick={() => setPage((p) => p + 1)}
+              >
+                التالي
+                <ChevronLeft />
+              </button>
+            </div>
+          </footer>
         </section>
       </div>
     </>

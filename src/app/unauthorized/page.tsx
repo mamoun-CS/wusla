@@ -1,0 +1,1 @@
+import Link from"next/link";export default function Unauthorized(){return <main className="screen-state" dir="rtl"><h1>غير مصرح بالوصول</h1><p>لا يملك حسابك صلاحية فتح هذه الصفحة.</p><Link className="primary" href="/">العودة للوحة التحكم</Link></main>}

@@ -1,0 +1,1 @@
+import {PageHeader} from "@/components/ui";import SubscriberForm from "@/components/SubscriberForm";export default function NewSubscriber(){return <><PageHeader title="مشترك جديد" description="أدخل البيانات الأساسية وبيانات الاشتراك"/><div className="page-body"><SubscriberForm/></div></>}

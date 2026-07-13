@@ -1,36 +1,30 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# وصلة — إدارة اشتراكات الإنترنت
 
-## Getting Started
+تطبيق عربي RTL لإدارة المشتركين والدفعات والفواتير والتجديد وطلبات الحذف، مبني بـ Next.js وPostgreSQL وPrisma. الحسابات المالية والتجديد تنفذ داخل الخادم ومعاملة قاعدة بيانات واحدة، والحذف حذف منطقي لا يفقد السجلات.
 
-First, run the development server:
+## التشغيل المحلي
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+1. انسخ `.env.example` إلى `.env` وغيّر `AUTH_SECRET`.
+2. شغّل Docker Desktop ثم PostgreSQL: `docker compose up -d`.
+3. ثبّت الاعتماديات: `npm install`.
+4. نفّذ أمر الإعداد الموثوق الواحد: `npm run setup` (يمكن تكراره بأمان؛ يعيد ضبط بيانات الحسابين الافتراضيين).
+5. شغّل: `npm run dev` وافتح `http://localhost:3000`.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+حساب المدير: `admin` / `Admin@123`. حساب الموظف: `employee` / `User@123`. غيّر كلمات المرور فور أول نشر.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## الأوامر
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- `npm run build` بناء الإنتاج
+- `npm test` اختبارات قواعد الأعمال
+- `npm run db:generate` توليد Prisma Client
+- `npm run db:push` تطبيق المخطط محليًا
+- `npm run db:seed` إضافة مستخدمين و20 مشتركًا واقعيًا
+- `npm run setup` توليد Prisma ثم إنشاء الجداول وتشغيل seed
 
-## Learn More
+## الأمان والصلاحيات
 
-To learn more about Next.js, take a look at the following resources:
+جلسة موقعة بـ HS256 محفوظة في cookie من نوع HttpOnly وSameSite=Lax وSecure في الإنتاج. الخادم يتحقق من الجلسة في كل API؛ الموظف يدير المشتركين والدفعات، والحذف النهائي المنطقي محصور بالمدير. كلمات المرور مشفرة بـ bcrypt (12 جولة) وسجل التدقيق يحفظ العمليات الحساسة.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## الإنتاج
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+استخدم PostgreSQL مُدارًا، اضبط `DATABASE_URL` و`AUTH_SECRET` من مدير أسرار، نفّذ ترحيلات Prisma في عملية النشر، واستخدم HTTPS. لا تعتمد بيانات الواجهة الثابتة؛ لوحة التحكم والقوائم تقرأ من API/Prisma.

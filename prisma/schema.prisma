@@ -1,0 +1,117 @@
+generator client {
+  provider = "prisma-client-js"
+}
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+enum Role {
+  ADMIN
+  EMPLOYEE
+}
+enum SubscriberStatus {
+  ACTIVE
+  NEAR_EXPIRY
+  EXPIRED
+  SUSPENDED
+  DELETED
+}
+enum PaymentMethod {
+  CASH
+  BANK_TRANSFER
+  OTHER
+}
+enum DeleteStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+model User {
+  id String @id @default(cuid())
+  name String
+  username String @unique
+  passwordHash String
+  role Role @default(EMPLOYEE)
+  active Boolean @default(true)
+  createdAt DateTime @default(now())
+  payments Payment[]
+  deleteRequests DeleteRequest[]
+  auditLogs AuditLog[]
+}
+model Subscriber {
+  id String @id @default(cuid())
+  name String
+  phone String @unique
+  address String?
+  plan String
+  monthlyFee Decimal @db.Decimal(10, 2)
+  startDate DateTime
+  expiryDate DateTime
+  status SubscriberStatus @default(ACTIVE)
+  notes String?
+  extra Json?
+  deletedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  payments Payment[]
+  deleteRequests DeleteRequest[]
+  @@index([status])
+  @@index([expiryDate])
+}
+model Payment {
+  id String @id @default(cuid())
+  subscriberId String
+  subscriber Subscriber @relation(fields: [subscriberId], references: [id])
+  amount Decimal @db.Decimal(10, 2)
+  method PaymentMethod @default(CASH)
+  paidAt DateTime @default(now())
+  invoice Invoice?
+  createdById String
+  createdBy User @relation(fields: [createdById], references: [id])
+  note String?
+}
+model Invoice {
+  id String @id @default(cuid())
+  number String @unique
+  paymentId String @unique
+  payment Payment @relation(fields: [paymentId], references: [id])
+  subtotal Decimal @db.Decimal(10, 2)
+  total Decimal @db.Decimal(10, 2)
+  issuedAt DateTime @default(now())
+}
+model DeleteRequest {
+  id String @id @default(cuid())
+  subscriberId String
+  subscriber Subscriber @relation(fields: [subscriberId], references: [id])
+  reason String
+  status DeleteStatus @default(PENDING)
+  requestedById String
+  requestedBy User @relation(fields: [requestedById], references: [id])
+  reviewedById String?
+  reviewedAt DateTime?
+  createdAt DateTime @default(now())
+}
+model Setting {
+  key String @id
+  value Json
+  updatedAt DateTime @updatedAt
+}
+model AuditLog {
+  id String @id @default(cuid())
+  userId String
+  user User @relation(fields: [userId], references: [id])
+  action String
+  entity String
+  entityId String?
+  data Json?
+  createdAt DateTime @default(now())
+  @@index([createdAt])
+}
+model Notification {
+  id String @id @default(cuid())
+  title String
+  body String
+  read Boolean @default(false)
+  userId String?
+  createdAt DateTime @default(now())
+}

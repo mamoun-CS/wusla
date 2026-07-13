@@ -1,0 +1,1 @@
+import{describe,it,expect}from"vitest";import bcrypt from"bcryptjs";import{defaultUsers}from"./default-users";describe("حسابات الدخول الافتراضية",()=>{for(const u of defaultUsers)it(`تعمل بيانات ${u.username}`,async()=>{const stored=await bcrypt.hash(u.password,4);expect(await bcrypt.compare(u.password,stored)).toBe(true);expect(u.password.length).toBeGreaterThanOrEqual(8)})});

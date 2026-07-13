@@ -1,0 +1,1 @@
+"use client";export default function ErrorPage({reset}:{reset:()=>void}){return <div className="screen-state"><h2>تعذر تحميل الصفحة</h2><button className="primary" onClick={reset}>إعادة المحاولة</button></div>}

@@ -1,0 +1,1 @@
+import Link from"next/link";export default function NotFound(){return <main className="screen-state" dir="rtl"><h1>الصفحة غير موجودة</h1><p>قد يكون الرابط غير صحيح أو نُقل المحتوى.</p><Link className="primary" href="/">العودة للرئيسية</Link></main>}

@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth";
 import { z } from "zod";
 import type { Prisma } from "@prisma/client";
+import { localDateStart, nextLocalDateStart, statusFor } from "@/lib/business";
 const schema = z.object({
   name: z.string().min(2),
   phone: z.string().min(7),
@@ -24,14 +25,21 @@ export async function GET(r: Request) {
       50,
       Math.max(5, Number(params.get("pageSize")) || 10),
     );
+    const today = localDateStart();
+    const tomorrow = nextLocalDateStart();
+    const statusWhere: Prisma.SubscriberWhereInput =
+      status === "ACTIVE"
+        ? { expiryDate: { gte: tomorrow } }
+        : status === "NEAR_EXPIRY"
+          ? { expiryDate: { gte: today, lt: tomorrow } }
+          : status === "EXPIRED"
+            ? { expiryDate: { lt: today } }
+            : status
+              ? { status: status as "SUSPENDED" }
+              : {};
     const where: Prisma.SubscriberWhereInput = {
       deletedAt: null,
-      ...(status
-        ? {
-            status: status as
-              "ACTIVE" | "NEAR_EXPIRY" | "EXPIRED" | "SUSPENDED",
-          }
-        : {}),
+      ...statusWhere,
       ...(plan ? { plan } : {}),
       ...(q
         ? {
@@ -58,7 +66,12 @@ export async function GET(r: Request) {
         orderBy: { plan: "asc" },
       }),
     ]);
-    const rows = items.map((x) => ({ ...x, monthlyFee: Number(x.monthlyFee) }));
+    const rows = items.map((x) => ({
+      ...x,
+      monthlyFee: Number(x.monthlyFee),
+      outstandingDebt: Number(x.outstandingDebt),
+      status: x.status === "SUSPENDED" ? x.status : statusFor(x.expiryDate),
+    }));
     return NextResponse.json(
       paged
         ? {
@@ -80,7 +93,7 @@ export async function POST(r: Request) {
     const u = await requireUser();
     const data = schema.parse(await r.json());
     const item = await prisma.subscriber.create({
-      data: { ...data, startDate: new Date() },
+      data: { ...data, startDate: new Date(), status: statusFor(data.expiryDate) },
     });
     await prisma.auditLog.create({
       data: {

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
+import { statusFor } from "@/lib/business";
 import { PageHeader, date, money, statusLabel } from "@/components/ui";
 export default async function Subscriber({
   params,
@@ -19,6 +20,18 @@ export default async function Subscriber({
     },
   });
   if (!x) notFound();
+  const status = x.status === "SUSPENDED" ? x.status : statusFor(x.expiryDate);
+  const currentDue = Number(x.monthlyFee) + Number(x.outstandingDebt);
+  const reminder = `https://wa.me/${x.phone.replace(/[^\d]/g, "")}?text=${encodeURIComponent(`Hello Mr./Ms. ${x.name},
+
+We would like to inform you that your internet subscription is currently ${statusLabel[status] || status}.
+
+Your outstanding balance is:
+${money(currentDue)}
+
+Please complete the payment within the next 24 hours.
+
+Thank you.`)}`;
   return (
     <>
       <PageHeader
@@ -32,7 +45,7 @@ export default async function Subscriber({
           <dl>
             <div>
               <dt>الحالة</dt>
-              <dd>{statusLabel[x.status]}</dd>
+              <dd>{statusLabel[status]}</dd>
             </div>
             <div>
               <dt>العنوان</dt>
@@ -41,6 +54,14 @@ export default async function Subscriber({
             <div>
               <dt>الرسوم الشهرية</dt>
               <dd>{money(Number(x.monthlyFee))}</dd>
+            </div>
+            <div>
+              <dt>الدين المستحق</dt>
+              <dd>{money(Number(x.outstandingDebt))}</dd>
+            </div>
+            <div>
+              <dt>المستحق الحالي</dt>
+              <dd>{money(currentDue)}</dd>
             </div>
             <div>
               <dt>بداية الاشتراك</dt>
@@ -62,6 +83,11 @@ export default async function Subscriber({
             >
               طلب حذف
             </Link>
+            {(status === "NEAR_EXPIRY" || status === "EXPIRED") && (
+              <a className="primary" href={reminder} target="_blank" rel="noreferrer">
+                Send WhatsApp Reminder
+              </a>
+            )}
           </div>
         </section>
         <section className="data-panel">
@@ -74,6 +100,8 @@ export default async function Subscriber({
                 <tr>
                   <th>التاريخ</th>
                   <th>المبلغ</th>
+                  <th>المتبقي</th>
+                  <th>ملاحظة</th>
                   <th>الفاتورة</th>
                 </tr>
               </thead>
@@ -81,7 +109,9 @@ export default async function Subscriber({
                 {x.payments.map((p) => (
                   <tr key={p.id}>
                     <td>{date(p.paidAt)}</td>
-                    <td>{money(Number(p.amount))}</td>
+                    <td>{money(Number(p.paidAmount || p.amount))}</td>
+                    <td>{money(Number(p.remainingAmount || 0))}</td>
+                    <td>{p.note || "—"}</td>
                     <td>
                       {p.invoice ? (
                         <Link href={`/invoices/${p.invoice.id}`}>

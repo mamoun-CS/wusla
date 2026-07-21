@@ -36,10 +36,17 @@ export function Empty({
     </div>
   );
 }
+export const englishNumber = (v: number | string, options?: Intl.NumberFormatOptions) =>
+  Number(v).toLocaleString("en-US", options);
 export const money = (v: number | string) =>
-  `₪ ${Number(v).toLocaleString("ar-PS", { minimumFractionDigits: 2 })}`;
-export const date = (v: string | Date) =>
-  new Intl.DateTimeFormat("ar-PS", { dateStyle: "medium" }).format(new Date(v));
+  `₪ ${englishNumber(v, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+export const date = (v: string | Date) => {
+  const d = new Date(v);
+  const day = String(d.getDate()).padStart(2, "0");
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const year = String(d.getFullYear());
+  return `${day}/${month}/${year}`;
+};
 export const statusLabel: Record<string, string> = {
   ACTIVE: "نشط",
   NEAR_EXPIRY: "قريب الانتهاء",

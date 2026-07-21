@@ -1,6 +1,7 @@
 "use client";
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { ChevronLeft, ChevronRight, Eye, Pencil } from "lucide-react";
 import { Empty, PageHeader, date, money, statusLabel } from "@/components/ui";
 type Row = {
@@ -11,6 +12,7 @@ type Row = {
   monthlyFee: number;
   expiryDate: string;
   status: string;
+  outstandingDebt: number;
 };
 type Result = {
   items: Row[];
@@ -20,9 +22,18 @@ type Result = {
   pages: number;
   plans: string[];
 };
-export default function Subscribers() {
+export default function SubscribersPage() {
+  return (
+    <Suspense fallback={<div className="screen-inline">جارٍ التحميل...</div>}>
+      <Subscribers />
+    </Suspense>
+  );
+}
+
+function Subscribers() {
+  const query = useSearchParams();
   const [q, setQ] = useState(""),
-    [status, setStatus] = useState(""),
+    [status, setStatus] = useState(query.get("status") || ""),
     [plan, setPlan] = useState(""),
     [page, setPage] = useState(1),
     [pageSize, setPageSize] = useState(10),
@@ -177,6 +188,11 @@ export default function Subscribers() {
                           <Pencil />
                           تعديل
                         </Link>
+                        {canRemind(x.status) && (
+                          <a href={whatsappUrl(x)} target="_blank" rel="noreferrer">
+                            إرسال واتساب
+                          </a>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -221,6 +237,11 @@ export default function Subscribers() {
                     <Pencil />
                     تعديل
                   </Link>
+                  {canRemind(x.status) && (
+                    <a href={whatsappUrl(x)} target="_blank" rel="noreferrer">
+                      Send WhatsApp Reminder
+                    </a>
+                  )}
                 </div>
               </article>
             ))}
@@ -274,4 +295,22 @@ function tone(s: string) {
     : s === "NEAR_EXPIRY"
       ? "warning"
       : "active";
+}
+function canRemind(status: string) {
+  return status === "NEAR_EXPIRY" || status === "EXPIRED";
+}
+function whatsappUrl(x: Row) {
+  const phone = x.phone.replace(/[^\d]/g, "");
+  const currentDue = x.monthlyFee + x.outstandingDebt;
+  const message = `Hello Mr./Ms. ${x.name},
+
+We would like to inform you that your internet subscription is currently ${statusLabel[x.status] || x.status}.
+
+Your outstanding balance is:
+${money(currentDue)}
+
+Please complete the payment within the next 24 hours.
+
+Thank you.`;
+  return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
 }

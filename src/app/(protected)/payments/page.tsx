@@ -5,11 +5,16 @@ import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { PageHeader, Empty, date, money } from "@/components/ui";
 
-type S = { id: string; name: string; phone: string; plan: string; monthlyFee: number };
+type S = { id: string; name: string; phone: string; plan: string; monthlyFee: number; outstandingDebt: number };
 type P = {
   id: string;
   amount: number;
+  totalAmount: number;
+  paidAmount: number;
+  remainingAmount: number;
+  outstandingDebt: number;
   paidAt: string;
+  note?: string;
   subscriber: S;
   invoice?: { id: string; number: string };
 };
@@ -29,7 +34,7 @@ export default function PaymentsPage() {
   );
 }
 
-function SubscriberSelect({ subs, defaultId }: { subs: S[]; defaultId?: string }) {
+function SubscriberSelect({ subs, defaultId, onSelect }: { subs: S[]; defaultId?: string; onSelect: (s: S | null) => void }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState<S | null>(null);
@@ -41,8 +46,9 @@ function SubscriberSelect({ subs, defaultId }: { subs: S[]; defaultId?: string }
   useEffect(() => {
     if (defaultSub && !interacted.current) {
       setSelected(defaultSub);
+      onSelect(defaultSub);
     }
-  }, [defaultSub]);
+  }, [defaultSub, onSelect]);
 
   const filtered = subs.filter((s) =>
     s.name.includes(query) || s.phone.includes(query)
@@ -61,6 +67,7 @@ function SubscriberSelect({ subs, defaultId }: { subs: S[]; defaultId?: string }
   function select(s: S) {
     interacted.current = true;
     setSelected(s);
+    onSelect(s);
     setQuery("");
     setOpen(false);
   }
@@ -74,6 +81,7 @@ function SubscriberSelect({ subs, defaultId }: { subs: S[]; defaultId?: string }
           onChange={(e) => {
             setQuery(e.target.value);
             setSelected(null);
+            onSelect(null);
             setOpen(true);
           }}
           onFocus={() => setOpen(true)}
@@ -84,7 +92,7 @@ function SubscriberSelect({ subs, defaultId }: { subs: S[]; defaultId?: string }
         {selected && (
           <div className="sub-selected">
             <span>{selected.name}</span>
-            <small>{selected.phone} · {selected.plan} · {money(selected.monthlyFee)}</small>
+            <small>{selected.phone} · {selected.plan} · {money(selected.monthlyFee)} · دين {money(selected.outstandingDebt || 0)}</small>
           </div>
         )}
         {open && filtered.length > 0 && (
@@ -110,6 +118,7 @@ function Payments() {
   const query = useSearchParams();
   const defaultSubscriberId = query.get("subscriber") || undefined;
   const [subs, setSubs] = useState<S[]>([]);
+  const [selectedSub, setSelectedSub] = useState<S | null>(null);
   const [q, setQ] = useState(query.get("subscriber") || "");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
@@ -175,16 +184,26 @@ function Payments() {
       <div className="page-body split">
         <form className="form-panel compact" onSubmit={submit}>
           <h2>دفعة جديدة</h2>
-          <SubscriberSelect subs={subs} defaultId={defaultSubscriberId} />
+          <SubscriberSelect subs={subs} defaultId={defaultSubscriberId} onSelect={setSelectedSub} />
+          {selectedSub && (
+            <div className="alert">
+              المستحق الحالي: {money((selectedSub.monthlyFee || 0) + (selectedSub.outstandingDebt || 0))}
+            </div>
+          )}
           <label>
-            المبلغ
+            المبلغ المدفوع
             <input
-              name="amount"
+              name="paidAmount"
               type="number"
               min="0.01"
               step="0.01"
+              max={selectedSub ? String((selectedSub.monthlyFee || 0) + (selectedSub.outstandingDebt || 0)) : undefined}
               required
             />
+          </label>
+          <label>
+            ملاحظة
+            <textarea name="note" rows={3} maxLength={500} />
           </label>
           <label>
             طريقة الدفع
@@ -231,6 +250,7 @@ function Payments() {
                   <th>المشترك</th>
                   <th>التاريخ</th>
                   <th>المبلغ</th>
+                  <th>المتبقي</th>
                   <th>الفاتورة</th>
                 </tr>
               </thead>
@@ -239,7 +259,8 @@ function Payments() {
                   <tr key={x.id}>
                     <td>{x.subscriber.name}</td>
                     <td>{date(x.paidAt)}</td>
-                    <td>{money(x.amount)}</td>
+                    <td>{money(x.paidAmount || x.amount)}</td>
+                    <td>{money(x.remainingAmount || 0)}</td>
                     <td>
                       {x.invoice ? (
                         <Link href={`/invoices/${x.invoice.id}`}>
